@@ -1,0 +1,5 @@
+{
+  "auto_post_enabled": true,
+  "interval_hours": 1,
+  "delete_after_hours": 1
+}
