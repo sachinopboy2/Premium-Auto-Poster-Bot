@@ -272,27 +272,37 @@ def build_ydl_opts(out_tmpl: str) -> dict:
     ffmpeg_ok = shutil.which('ffmpeg') is not None
 
     opts = {
-        'outtmpl':       out_tmpl,
-        # If ffmpeg available use best quality, else single file mp4
-        'format':        'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best'
-                         if ffmpeg_ok else 'best[ext=mp4]/best',
-        'noplaylist':    True,
-        'quiet':         True,
-        'no_warnings':   True,
-        'socket_timeout': 30,
-        'retries':       3,
-        'fragment_retries': 3,
+        'outtmpl':          out_tmpl,
+        'format':           'best[ext=mp4]/best[height<=720]/best',
+        'noplaylist':       True,
+        'quiet':            True,
+        'no_warnings':      True,
+        'socket_timeout':   30,
+        'retries':          5,
+        'fragment_retries': 5,
+        # Instagram ke liye zaroori headers
         'http_headers': {
             'User-Agent': (
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                'AppleWebKit/537.36 (KHTML, like Gecko) '
-                'Chrome/120.0.0.0 Safari/537.36'
+                'Instagram 219.0.0.12.117 Android '
+                '(28/9; 320dpi; 720x1402; Xiaomi; Redmi Note 7; lavender; qcom; en_IN; 301521089)'
             ),
-            'Accept-Language': 'en-US,en;q=0.9',
+            'Accept':          '*/*',
+            'Accept-Language': 'en-IN,en;q=0.9',
+            'Accept-Encoding': 'gzip, deflate',
+            'X-IG-App-ID':     '936619743392459',
+        },
+        # Extractor args for Instagram
+        'extractor_args': {
+            'instagram': {
+                'username': '',
+                'password': '',
+            }
         },
     }
+
     if ffmpeg_ok:
-        opts['merge_output_format'] = 'mp4'
+        opts['format']               = 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best'
+        opts['merge_output_format']  = 'mp4'
         opts['concurrent_fragment_downloads'] = 4
 
     if Path(COOKIE_FILE).exists():
@@ -302,7 +312,33 @@ def build_ydl_opts(out_tmpl: str) -> dict:
 
 def download_video(url: str) -> Optional[Dict]:
     out_tmpl = str(DOWNLOAD_DIR / '%(id)s.%(ext)s')
+
+    # Method 1: Instagram mobile app headers
     opts = build_ydl_opts(out_tmpl)
+    result = _try_download(url, opts)
+    if result:
+        return result
+
+    # Method 2: Browser headers fallback
+    opts2 = build_ydl_opts(out_tmpl)
+    opts2['http_headers'] = {
+        'User-Agent': (
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+            'AppleWebKit/605.1.15 (KHTML, like Gecko) '
+            'Version/17.0 Mobile/15E148 Safari/604.1'
+        ),
+        'Accept': '*/*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Referer': 'https://www.instagram.com/',
+    }
+    result = _try_download(url, opts2)
+    if result:
+        return result
+
+    return None
+
+
+def _try_download(url: str, opts: dict) -> Optional[Dict]:
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -316,9 +352,9 @@ def download_video(url: str) -> Optional[Dict]:
                     'duration': int(info.get('duration') or 0),
                 }
     except yt_dlp.utils.DownloadError as e:
-        logger.warning(f"yt-dlp: {e}")
+        logger.warning(f"yt-dlp attempt failed: {e}")
     except Exception as e:
-        logger.error(f"download_video: {e}")
+        logger.error(f"download unexpected: {e}")
     return None
 
 # ==================== HANDLERS ====================
