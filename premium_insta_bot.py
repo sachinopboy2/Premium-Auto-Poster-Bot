@@ -210,28 +210,54 @@ def download_video(url: str) -> Optional[Dict]:
     return None
 
 # ==================== KEYBOARDS ====================
-def kb_main() -> InlineKeyboardMarkup:
+def kb_start() -> InlineKeyboardMarkup:
+    """Rich start menu buttons with premium emojis"""
     b = InlineKeyboardBuilder()
-    b.button(text=f"{E['app_ig']} Download Video",  callback_data="how")
-    b.button(text=f"{E['chart']}  Stats",           callback_data="stats")
-    b.button(text=f"{E['crown']}  Admin Panel",     callback_data="admin")
-    b.button(text=f"{E['bell']}   Help",            callback_data="help_cb")
-    b.adjust(2)
+
+    # Row 1 - Main actions
+    b.button(text=f"{E['app_ig']} Download Video",   callback_data="how")
+    b.button(text=f"{E['crystal']} How to Use",      callback_data="help_cb")
+
+    # Row 2 - Info
+    b.button(text=f"{E['chart']} Stats",             callback_data="stats")
+    b.button(text=f"{E['nft_star']} Features",       callback_data="features")
+
+    # Row 3 - Admin & Support
+    b.button(text=f"{E['crown']} Admin Panel",       callback_data="admin")
+    b.button(text=f"{E['tg']} Support",              callback_data="support")
+
+    # Row 4 - Full width
+    b.button(text=f"{E['share']} Share Bot",         callback_data="share_bot")
+
+    b.adjust(2, 2, 2, 1)
+    return b.as_markup()
+
+def kb_help() -> InlineKeyboardMarkup:
+    """Help page buttons"""
+    b = InlineKeyboardBuilder()
+
+    b.button(text=f"{E['app_ig']} Instagram Video",  callback_data="help_video")
+    b.button(text=f"{E['app_ig']} Instagram Reel",   callback_data="help_reel")
+    b.button(text=f"{E['app_ig']} Instagram Story",  callback_data="help_story")
+    b.button(text=f"{E['bolt']} Quick Download",     callback_data="how")
+    b.button(text=f"{E['arrow']} Back to Start",     callback_data="back_main")
+
+    b.adjust(2, 2, 1)
     return b.as_markup()
 
 def kb_admin() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(text=f"{E['star']}   Users List",      callback_data="a_users")
-    b.button(text=f"{E['rocket']} Broadcast",       callback_data="a_broadcast")
-    b.button(text=f"{E['skull']}  Block User",      callback_data="a_block")
-    b.button(text=f"{E['verify']} Unblock User",    callback_data="a_unblock")
-    b.button(text=f"{E['arrow']}  Back",            callback_data="back_main")
-    b.adjust(2)
+    b.button(text=f"{E['star']} Users List",         callback_data="a_users")
+    b.button(text=f"{E['rocket']} Broadcast",        callback_data="a_broadcast")
+    b.button(text=f"{E['skull']} Block User",        callback_data="a_block")
+    b.button(text=f"{E['verify']} Unblock User",     callback_data="a_unblock")
+    b.button(text=f"{E['arrow']} Back",              callback_data="back_main")
+    b.adjust(2, 2, 1)
     return b.as_markup()
 
 def kb_back() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(text=f"{E['arrow']} Back", callback_data="back_main")
+    b.button(text=f"{E['arrow']} Back to Start", callback_data="back_main")
     return b.as_markup()
 
 # ==================== HELPERS ====================
@@ -249,29 +275,49 @@ async def cmd_start(msg: types.Message):
     db.upsert(msg.from_user.id, msg.from_user.username,
               msg.from_user.first_name, msg.from_user.last_name)
 
+    name = msg.from_user.first_name or "Friend"
+    total = db.total()
+
     text = (
-        f"{E['nft_magic']} <b>Welcome to Instagram Downloader Bot!</b>\n\n"
-        f"{E['app_ig']} Send me any <b>Instagram</b> link:\n"
-        f"  • Videos\n"
-        f"  • Reels\n"
-        f"  • Stories\n"
-        f"  • Posts\n\n"
-        f"{E['bolt']} <b>Free</b> · <b>Fast</b> · <b>No login needed</b>\n\n"
+        f"{E['nft_magic']} <b>Welcome, {name}!</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['app_ig']} <b>Instagram Downloader Bot</b>\n\n"
+        f"{E['bolt']} Download any Instagram content:\n"
+        f"  {E['nft_star']} Videos\n"
+        f"  {E['nft_star']} Reels\n"
+        f"  {E['nft_star']} Stories\n"
+        f"  {E['nft_star']} Posts\n\n"
+        f"{E['fire']} <b>Free · Fast · No login needed</b>\n\n"
+        f"{E['chart']} <b>{total}</b> users have used this bot\n\n"
+        f"{'━' * 28}\n"
         f"{E['india']} Made with ❤️ in India"
     )
-    await msg.answer(text, parse_mode="HTML", reply_markup=kb_main())
+    await msg.answer(text, parse_mode="HTML", reply_markup=kb_start())
 
 
 # /help
 @dp.message(Command("help"))
 async def cmd_help(msg: types.Message):
     await msg.answer(
-        f"{E['crystal']} <b>How to use:</b>\n\n"
-        f"1️⃣ Copy any Instagram link\n"
-        f"2️⃣ Paste it here\n"
-        f"3️⃣ Done! {E['rocket']}\n\n"
-        f"{E['star']} <b>Supported:</b> Videos · Reels · Stories · Posts",
-        parse_mode="HTML", reply_markup=kb_back()
+        f"{E['crystal']} <b>Help & Guide</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['bolt']} <b>How to download:</b>\n\n"
+        f"1️⃣ Open Instagram app\n"
+        f"2️⃣ Open any video/reel/story\n"
+        f"3️⃣ Tap <b>Share</b> → <b>Copy Link</b>\n"
+        f"4️⃣ Paste link here\n"
+        f"5️⃣ Done! {E['rocket']}\n\n"
+        f"{'━' * 28}\n"
+        f"{E['nft_star']} <b>Supported links:</b>\n"
+        f"  • instagram.com/p/...\n"
+        f"  • instagram.com/reel/...\n"
+        f"  • instagram.com/stories/...\n"
+        f"  • instagram.com/tv/...\n\n"
+        f"{E['skull']} <b>Not supported:</b>\n"
+        f"  • Private accounts\n"
+        f"  • Deleted posts",
+        parse_mode="HTML",
+        reply_markup=kb_help()
     )
 
 
@@ -355,18 +401,76 @@ async def cmd_stats(msg: types.Message):
 async def cb_back(call: types.CallbackQuery):
     db.upsert(call.from_user.id, call.from_user.username,
               call.from_user.first_name, call.from_user.last_name)
+    name  = call.from_user.first_name or "Friend"
+    total = db.total()
     await call.message.edit_text(
-        f"{E['nft_magic']} <b>Instagram Downloader Bot</b>\n\n"
-        f"{E['app_ig']} Send me any Instagram link!",
-        parse_mode="HTML", reply_markup=kb_main()
+        f"{E['nft_magic']} <b>Welcome, {name}!</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['app_ig']} <b>Instagram Downloader Bot</b>\n\n"
+        f"{E['bolt']} Download any Instagram content:\n"
+        f"  {E['nft_star']} Videos\n"
+        f"  {E['nft_star']} Reels\n"
+        f"  {E['nft_star']} Stories\n"
+        f"  {E['nft_star']} Posts\n\n"
+        f"{E['fire']} <b>Free · Fast · No login needed</b>\n\n"
+        f"{E['chart']} <b>{total}</b> users have used this bot\n\n"
+        f"{'━' * 28}\n"
+        f"{E['india']} Made with ❤️ in India",
+        parse_mode="HTML", reply_markup=kb_start()
     )
     await call.answer()
 
 @dp.callback_query(lambda c: c.data == "stats")
 async def cb_stats(call: types.CallbackQuery):
     await call.message.edit_text(
-        f"{E['chart']} <b>Stats</b>\n\n"
-        f"{E['star']} Total users: <b>{db.total()}</b>",
+        f"{E['chart']} <b>Bot Statistics</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['star']} Total users: <b>{db.total()}</b>\n"
+        f"{E['fire']} Bot is running 24/7\n\n"
+        f"{'━' * 28}",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "features")
+async def cb_features(call: types.CallbackQuery):
+    await call.message.edit_text(
+        f"{E['nft_magic']} <b>Bot Features</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['app_ig']} Instagram Video Download\n"
+        f"{E['app_ig']} Reels Download\n"
+        f"{E['app_ig']} Stories Download\n"
+        f"{E['rocket']} Super Fast Downloads\n"
+        f"{E['fire']} 100% Free\n"
+        f"{E['verify']} No Login Required\n"
+        f"{E['crown']} Admin Panel\n"
+        f"{E['chart']} User Statistics\n"
+        f"{E['bell']} Broadcast System\n\n"
+        f"{'━' * 28}",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "support")
+async def cb_support(call: types.CallbackQuery):
+    await call.message.edit_text(
+        f"{E['tg']} <b>Support</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['star']} Need help? Contact admin\n\n"
+        f"{E['bell']} Report issues via /help command",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "share_bot")
+async def cb_share(call: types.CallbackQuery):
+    me = await bot.get_me()
+    await call.message.edit_text(
+        f"{E['share']} <b>Share this Bot!</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['rocket']} Share link:\n"
+        f"<code>https://t.me/{me.username}</code>\n\n"
+        f"{E['nft_magic']} Download Instagram videos for free!",
         parse_mode="HTML", reply_markup=kb_back()
     )
     await call.answer()
@@ -374,8 +478,15 @@ async def cb_stats(call: types.CallbackQuery):
 @dp.callback_query(lambda c: c.data == "how")
 async def cb_how(call: types.CallbackQuery):
     await call.message.edit_text(
-        f"{E['app_ig']} <b>How to download:</b>\n\n"
-        f"Just paste any Instagram link here!\n\n"
+        f"{E['app_ig']} <b>How to Download</b>\n"
+        f"{'━' * 28}\n\n"
+        f"1️⃣ Open Instagram app\n"
+        f"2️⃣ Open any video/reel/story\n"
+        f"3️⃣ Tap <b>Share</b> → <b>Copy Link</b>\n"
+        f"4️⃣ Paste link here\n"
+        f"5️⃣ Done! {E['rocket']}\n\n"
+        f"{'━' * 28}\n"
+        f"{E['bolt']} Example:\n"
         f"<code>https://www.instagram.com/reel/XXXXX</code>",
         parse_mode="HTML", reply_markup=kb_back()
     )
@@ -384,11 +495,43 @@ async def cb_how(call: types.CallbackQuery):
 @dp.callback_query(lambda c: c.data == "help_cb")
 async def cb_help(call: types.CallbackQuery):
     await call.message.edit_text(
-        f"{E['crystal']} <b>How to use:</b>\n\n"
-        f"1️⃣ Copy any Instagram link\n"
-        f"2️⃣ Paste it here\n"
-        f"3️⃣ Done! {E['rocket']}\n\n"
-        f"{E['star']} <b>Supported:</b> Videos · Reels · Stories",
+        f"{E['crystal']} <b>Help & Guide</b>\n"
+        f"{'━' * 28}\n\n"
+        f"{E['bolt']} <b>How to download:</b>\n\n"
+        f"1️⃣ Open Instagram app\n"
+        f"2️⃣ Open any video/reel/story\n"
+        f"3️⃣ Tap <b>Share</b> → <b>Copy Link</b>\n"
+        f"4️⃣ Paste link here\n"
+        f"5️⃣ Done! {E['rocket']}\n\n"
+        f"{'━' * 28}\n"
+        f"{E['nft_star']} <b>Supported links:</b>\n"
+        f"  • instagram.com/p/...\n"
+        f"  • instagram.com/reel/...\n"
+        f"  • instagram.com/stories/...\n\n"
+        f"{E['skull']} <b>Not supported:</b> Private accounts",
+        parse_mode="HTML", reply_markup=kb_help()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data in ("help_video", "help_reel", "help_story"))
+async def cb_help_types(call: types.CallbackQuery):
+    tips = {
+        "help_video": (f"{E['app_ig']} Instagram Video",
+                       "instagram.com/p/XXXXX or instagram.com/tv/XXXXX"),
+        "help_reel":  (f"{E['app_ig']} Instagram Reel",
+                       "instagram.com/reel/XXXXX"),
+        "help_story": (f"{E['app_ig']} Instagram Story",
+                       "instagram.com/stories/username/XXXXX"),
+    }
+    title, example = tips[call.data]
+    await call.message.edit_text(
+        f"{title}\n"
+        f"{'━' * 28}\n\n"
+        f"{E['bolt']} Link format:\n"
+        f"<code>{example}</code>\n\n"
+        f"1️⃣ Copy the link\n"
+        f"2️⃣ Paste here\n"
+        f"3️⃣ Receive your video! {E['rocket']}",
         parse_mode="HTML", reply_markup=kb_back()
     )
     await call.answer()
