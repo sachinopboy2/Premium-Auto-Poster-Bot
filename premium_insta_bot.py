@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Premium Instagram Downloader Bot with Broadcast
-Uses ALL custom animated emojis and SQLite for user management
+Premium Instagram Downloader Bot
+Free + Fast download using yt-dlp
 """
 
 import asyncio
 import os
-import json
 import sqlite3
 import logging
 import re
@@ -22,550 +21,502 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.exceptions import TelegramBadRequest
 
 from dotenv import load_dotenv
-import requests
 import yt_dlp
 
 load_dotenv()
 
-# Configuration
-API_ID = os.getenv('API_ID')
-API_HASH = os.getenv('API_HASH')
-BOT_TOKEN = os.getenv('BOT_TOKEN')
-OWNER_ID = int(os.getenv('OWNER_ID', '0'))
+# ==================== CONFIG ====================
+BOT_TOKEN  = os.getenv('BOT_TOKEN')
+OWNER_ID   = int(os.getenv('OWNER_ID', '0'))
+COOKIE_FILE = os.getenv('COOKIE_FILE', 'cookies.txt')   # optional
 
-# ==================== ALL PREMIUM CUSTOM EMOJIS ====================
-PREMIUM_EMOJIS = {
-    # Basic Emojis
-    'eyes': ('5039623284056917259', '👁️'),
-    'gem': ('5042050649248760772', '💎'),
-    'bell': ('5042111805288089118', '🔔'),
-    'star': ('5042176294222037888', '⭐'),
-    'skull': ('5042209657527993345', '💀'),
-    'crystal': ('5042302287087666158', '🔮'),
-    'bolt': ('5042334757040423886', '⚡'),
-    'arrow': ('5042341817966658405', '➡️'),
-    'crown': ('5193205524945991463', '👑'),
-    'india': ('5291933173674957761', '🇮🇳'),
-    'coin': ('5368324170671202286', '💰'),
-    
-    # App Icons
-    'app_ig': ('5319160079465857105', '📸'),
-    'app_sp': ('5321403907820240828', '🎵'),
-    'app_vk': ('5321447183910716259', 'VK'),
-    'app_fb': ('5323261730283863478', '📘'),
-    'tg': ('5323379047315555501', '💬'),
-    'app_dc': ('5323608076446613036', '💬'),
-    'app_sc': ('5323687726615119535', '👻'),
-    'app_tw': ('5325726234057915652', '🐦'),
-    'app_kick': ('5325742125436910868', '一脚'),
-    'app_snd': ('5327959866159938948', '🔊'),
-    'app_tt': ('5327982530702359565', '🎵'),
-    'app_th': ('5328064671951896068', '📱'),
-    'app_tg': ('5330237710655306682', 'Telegram'),
-    'app_yt': ('5334807822146225472', '▶️'),
-    
-    # NFT Emojis
-    'nft_gem': ('5408854995359524419', '💎'),
-    'nft_magic': ('5411210419849163902', '✨'),
-    'nft_star': ('5411218262459445111', '⭐'),
-    'nft_hat': ('5411218404193363520', '🎩'),
-    'nft_flower': ('5411249589950902826', '🌸'),
-    'nft_candy': ('5411311574918919629', '🍬'),
-    'nft_candle': ('5411448605850496427', '🕯️'),
-    
-    # Additional Premium
-    'king': ('6118200816030453230', '👑'),
-    'verify': ('6118312180237472069', '✔️'),
-    'cool': ('6118528371711286858', '😎'),
-    'fire': ('6176831191249850175', '🔥'),
-    'diamond': ('6176831826905010126', '💎'),
-    'rocket': ('6267008582294705964', '🚀'),
-    
-    # Special
-    'chart': ('5431815452437257407', '📊'),
-    'share': ('5471952986970267163', '📤'),
-    'bisect': ('5042225965518816316', '✂️'),
+DATA_DIR     = Path("data")
+DOWNLOAD_DIR = Path("downloads")
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# ==================== ALL PREMIUM EMOJIS ====================
+E = {
+    'eyes':       '<emoji id="5039623284056917259">👁️</emoji>',
+    'gem':        '<emoji id="5042050649248760772">💎</emoji>',
+    'bell':       '<emoji id="5042111805288089118">🔔</emoji>',
+    'star':       '<emoji id="5042176294222037888">⭐</emoji>',
+    'skull':      '<emoji id="5042209657527993345">💀</emoji>',
+    'crystal':    '<emoji id="5042302287087666158">🔮</emoji>',
+    'bolt':       '<emoji id="5042334757040423886">⚡</emoji>',
+    'arrow':      '<emoji id="5042341817966658405">➡️</emoji>',
+    'crown':      '<emoji id="5193205524945991463">👑</emoji>',
+    'india':      '<emoji id="5291933173674957761">🇮🇳</emoji>',
+    'app_ig':     '<emoji id="5319160079465857105">📸</emoji>',
+    'app_sp':     '<emoji id="5321403907820240828">🎵</emoji>',
+    'app_vk':     '<emoji id="5321447183910716259">VK</emoji>',
+    'app_fb':     '<emoji id="5323261730283863478">📘</emoji>',
+    'tg':         '<emoji id="5323379047315555501">💬</emoji>',
+    'app_dc':     '<emoji id="5323608076446613036">💬</emoji>',
+    'app_sc':     '<emoji id="5323687726615119535">👻</emoji>',
+    'app_tw':     '<emoji id="5325726234057915652">🐦</emoji>',
+    'app_kick':   '<emoji id="5325742125436910868">👟</emoji>',
+    'app_snd':    '<emoji id="5327959866159938948">🔊</emoji>',
+    'app_tt':     '<emoji id="5327982530702359565">🎵</emoji>',
+    'app_th':     '<emoji id="5328064671951896068">📱</emoji>',
+    'app_tg':     '<emoji id="5330237710655306682">📲</emoji>',
+    'app_yt':     '<emoji id="5334807822146225472">▶️</emoji>',
+    'coin':       '<emoji id="5368324170671202286">💰</emoji>',
+    'nft_gem':    '<emoji id="5408854995359524419">💎</emoji>',
+    'nft_magic':  '<emoji id="5411210419849163902">✨</emoji>',
+    'nft_star':   '<emoji id="5411218262459445111">⭐</emoji>',
+    'nft_hat':    '<emoji id="5411218404193363520">🎩</emoji>',
+    'nft_flower': '<emoji id="5411249589950902826">🌸</emoji>',
+    'nft_candy':  '<emoji id="5411311574918919629">🍬</emoji>',
+    'nft_candle': '<emoji id="5411448605850496427">🕯️</emoji>',
+    'chart':      '<emoji id="5431815452437257407">📊</emoji>',
+    'share':      '<emoji id="5471952986970267163">📤</emoji>',
+    'king':       '<emoji id="6118200816030453230">👑</emoji>',
+    'verify':     '<emoji id="6118312180237472069">✔️</emoji>',
+    'cool':       '<emoji id="6118528371711286858">😎</emoji>',
+    'fire':       '<emoji id="6176831191249850175">🔥</emoji>',
+    'diamond':    '<emoji id="6176831826905010126">💎</emoji>',
+    'rocket':     '<emoji id="6267008582294705964">🚀</emoji>',
 }
 
-def get_emoji(emoji_name: str) -> str:
-    """Get premium custom emoji with format for Telegram"""
-    if emoji_name in PREMIUM_EMOJIS:
-        emoji_id, fallback = PREMIUM_EMOJIS[emoji_name]
-        return f"<emoji id='{emoji_id}'>{fallback}</emoji>"
-    return emoji_name
-
-# Setup logging
+# ==================== LOGGING ====================
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Directories
-DATA_DIR = Path("data")
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-# Bot initialization
+# ==================== BOT ====================
 bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher()
+dp  = Dispatcher()
 
 # ==================== DATABASE ====================
-class UserDatabase:
-    """SQLite database for user management and broadcast"""
-    
-    def __init__(self, db_path: Path = DATA_DIR / "users.db"):
-        self.db_path = db_path
-        self._init_db()
-    
-    def _init_db(self):
-        """Initialize database schema"""
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute('''
+class DB:
+    def __init__(self):
+        self.path = DATA_DIR / "users.db"
+        with sqlite3.connect(self.path) as c:
+            c.execute('''
                 CREATE TABLE IF NOT EXISTS users (
-                    user_id INTEGER PRIMARY KEY,
-                    username TEXT,
+                    user_id    INTEGER PRIMARY KEY,
+                    username   TEXT,
                     first_name TEXT,
-                    last_name TEXT,
-                    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    is_blocked BOOLEAN DEFAULT 0,
-                    is_admin BOOLEAN DEFAULT 0
+                    last_name  TEXT,
+                    joined_at  TEXT DEFAULT (datetime('now')),
+                    last_seen  TEXT DEFAULT (datetime('now')),
+                    is_blocked INTEGER DEFAULT 0,
+                    is_admin   INTEGER DEFAULT 0
                 )
             ''')
-            conn.commit()
-    
-    def add_user(self, user_id: int, username: str = None, 
-                 first_name: str = None, last_name: str = None) -> bool:
-        """Add or update user"""
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute('''
-                INSERT OR REPLACE INTO users (user_id, username, first_name, last_name, last_seen)
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ''', (user_id, username, first_name, last_name))
-            conn.commit()
-            return True
-    
-    def update_user(self, user_id: int, **kwargs):
-        """Update user data"""
-        updates = ', '.join(f"{k} = ?" for k in kwargs.keys())
-        values = list(kwargs.values()) + [user_id]
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute(f'UPDATE users SET {updates}, last_seen = CURRENT_TIMESTAMP WHERE user_id = ?', values)
-            conn.commit()
-    
-    def get_all_users(self) -> List[Dict]:
-        """Get all users for broadcast"""
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute('SELECT user_id, username, first_name, last_name FROM users WHERE is_blocked = 0')
-            rows = cursor.fetchall()
-            return [{'user_id': row[0], 'username': row[1], 'first_name': row[2], 'last_name': row[3]} for row in rows]
-    
-    def get_user(self, user_id: int) -> Optional[Dict]:
-        """Get user by ID"""
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute('SELECT * FROM users WHERE user_id = ?', (user_id,))
-            row = cursor.fetchone()
-            if row:
-                return {'user_id': row[0], 'username': row[1], 'first_name': row[2], 
-                       'last_name': row[3], 'joined_at': row[4], 'last_seen': row[5], 'is_blocked': row[6], 'is_admin': row[7]}
-        return None
-    
-    def block_user(self, user_id: int):
-        """Block user"""
-        self.update_user(user_id, is_blocked=1)
-    
-    def unblock_user(self, user_id: int):
-        """Unblock user"""
-        self.update_user(user_id, is_blocked=0)
-    
-    def is_admin(self, user_id: int) -> bool:
-        """Check if user is admin"""
-        user = self.get_user(user_id)
-        return user and user.get('is_admin', 0) == 1
-    
-    def promote_admin(self, user_id: int):
-        """Promote user to admin"""
-        self.update_user(user_id, is_admin=1)
-    
-    def demote_admin(self, user_id: int):
-        """Demote user from admin"""
-        self.update_user(user_id, is_admin=0)
+            c.commit()
 
-db = UserDatabase()
+    def upsert(self, user_id, username=None, first_name=None, last_name=None):
+        with sqlite3.connect(self.path) as c:
+            c.execute('''
+                INSERT INTO users (user_id, username, first_name, last_name)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    username=excluded.username,
+                    first_name=excluded.first_name,
+                    last_name=excluded.last_name,
+                    last_seen=datetime('now')
+            ''', (user_id, username, first_name, last_name))
+            c.commit()
+
+    def all_users(self) -> List[Dict]:
+        with sqlite3.connect(self.path) as c:
+            rows = c.execute(
+                'SELECT user_id, username, first_name FROM users WHERE is_blocked=0'
+            ).fetchall()
+        return [{'user_id': r[0], 'username': r[1], 'first_name': r[2]} for r in rows]
+
+    def total(self) -> int:
+        with sqlite3.connect(self.path) as c:
+            return c.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+
+    def block(self, uid):
+        with sqlite3.connect(self.path) as c:
+            c.execute('UPDATE users SET is_blocked=1 WHERE user_id=?', (uid,))
+            c.commit()
+
+    def unblock(self, uid):
+        with sqlite3.connect(self.path) as c:
+            c.execute('UPDATE users SET is_blocked=0 WHERE user_id=?', (uid,))
+            c.commit()
+
+    def is_admin(self, uid) -> bool:
+        with sqlite3.connect(self.path) as c:
+            row = c.execute('SELECT is_admin FROM users WHERE user_id=?', (uid,)).fetchone()
+        return bool(row and row[0])
+
+db = DB()
+
+# ==================== DOWNLOADER ====================
+INSTA_PATTERN = re.compile(
+    r'https?://(?:www\.)?instagram\.com/'
+    r'(?:p|reel|tv|stories/[^/]+)/([A-Za-z0-9_-]+)'
+)
+
+def build_ydl_opts(out_tmpl: str) -> dict:
+    """Build yt-dlp options - fast + free"""
+    opts = {
+        'outtmpl':        out_tmpl,
+        'format':         'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+        'merge_output_format': 'mp4',
+        'noplaylist':     True,
+        'quiet':          True,
+        'no_warnings':    True,
+        'socket_timeout': 30,
+        # Speed optimisations
+        'concurrent_fragment_downloads': 4,
+        'retries':        3,
+        'fragment_retries': 3,
+        # Spoof a browser so Instagram doesn't block
+        'http_headers': {
+            'User-Agent': (
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                'AppleWebKit/537.36 (KHTML, like Gecko) '
+                'Chrome/120.0.0.0 Safari/537.36'
+            ),
+            'Accept-Language': 'en-US,en;q=0.9',
+        },
+    }
+    # Use cookies if available (makes private/rate-limited content work)
+    if Path(COOKIE_FILE).exists():
+        opts['cookiefile'] = COOKIE_FILE
+
+    return opts
+
+def download_video(url: str) -> Optional[Dict]:
+    """Download Instagram content, return file info or None"""
+    out_tmpl = str(DOWNLOAD_DIR / '%(id)s.%(ext)s')
+    opts = build_ydl_opts(out_tmpl)
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+
+        # Find the downloaded mp4
+        video_id = info.get('id', '')
+        for f in DOWNLOAD_DIR.glob(f"{video_id}.*"):
+            if f.suffix.lower() in ('.mp4', '.mov', '.webm'):
+                return {
+                    'path':     str(f),
+                    'title':    info.get('title', 'Instagram Video'),
+                    'uploader': info.get('uploader') or info.get('channel', 'Unknown'),
+                    'duration': int(info.get('duration') or 0),
+                }
+    except yt_dlp.utils.DownloadError as e:
+        logger.warning(f"yt-dlp error: {e}")
+    except Exception as e:
+        logger.error(f"Unexpected download error: {e}")
+
+    return None
 
 # ==================== KEYBOARDS ====================
-def create_main_menu() -> InlineKeyboardMarkup:
-    """Premium main menu with blur red buttons"""
-    builder = InlineKeyboardBuilder()
-    
-    buttons = [
-        (f"{get_emoji('eyes')} ✨ Start Bot", "start_bot"),
-        (f"{get_emoji('star')} 📊 View Stats", "view_stats"),
-        (f"{get_emoji('gem')} 💎 Premium Features", "premium"),
-        (f"{get_emoji('rocket')} 📢 Broadcast", "broadcast"),
-        (f"{get_emoji('bell')} 🔔 Support", "support"),
-    ]
-    
-    for text, callback_data in buttons:
-        builder.button(text=text, callback_data=callback_data)
-    
-    builder.adjust(2)
-    return builder.as_markup()
+def kb_main() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text=f"{E['app_ig']} Download Video",  callback_data="how")
+    b.button(text=f"{E['chart']}  Stats",           callback_data="stats")
+    b.button(text=f"{E['crown']}  Admin Panel",     callback_data="admin")
+    b.button(text=f"{E['bell']}   Help",            callback_data="help_cb")
+    b.adjust(2)
+    return b.as_markup()
 
-def create_admin_menu() -> InlineKeyboardMarkup:
-    """Admin menu with premium buttons"""
-    builder = InlineKeyboardBuilder()
-    
-    buttons = [
-        (f"{get_emoji('star')} 👥 Users", "admin_users"),
-        (f"{get_emoji('fire')} 🔥 Block User", "admin_block"),
-        (f"{get_emoji('diamond')} 💎 Unblock", "admin_unblock"),
-        (f"{get_emoji('rocket')} 📢 Manual Broadcast", "admin_broadcast"),
-        (f"{get_emoji('crown')} 👑 Owner Panel", "owner_panel"),
-        (f"{get_emoji('arrow')} ↩️ Back", "main_menu"),
-    ]
-    
-    for text, callback_data in buttons:
-        builder.button(text=text, callback_data=callback_data)
-    
-    builder.adjust(2)
-    return builder.as_markup()
+def kb_admin() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text=f"{E['star']}   Users List",      callback_data="a_users")
+    b.button(text=f"{E['rocket']} Broadcast",       callback_data="a_broadcast")
+    b.button(text=f"{E['skull']}  Block User",      callback_data="a_block")
+    b.button(text=f"{E['verify']} Unblock User",    callback_data="a_unblock")
+    b.button(text=f"{E['arrow']}  Back",            callback_data="back_main")
+    b.adjust(2)
+    return b.as_markup()
 
-def create_broadcast_menu() -> InlineKeyboardMarkup:
-    """Broadcast action menu"""
-    builder = InlineKeyboardBuilder()
-    
-    builder.button(text=f"{get_emoji('star')} 📝 Text Broadcast", callback_data="broadcast_text")
-    builder.button(text=f"{get_emoji('gem')} 🖼️ Photo Broadcast", callback_data="broadcast_photo")
-    builder.button(text=f"{get_emoji('rocket')} 📹 Video Broadcast", callback_data="broadcast_video")
-    builder.button(text=f"{get_emoji('arrow')} ↩️ Back", callback_data="main_menu")
-    
-    builder.adjust(2)
-    return builder.as_markup()
+def kb_back() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text=f"{E['arrow']} Back", callback_data="back_main")
+    return b.as_markup()
 
-# ==================== INSTAGRAM DOWNLOADER ====================
-def extract_instagram_url(text: str) -> Optional[str]:
-    """Extract Instagram URL from text"""
-    patterns = [
-        r'https?://(?:www\.)?instagram\.com/p/([a-zA-Z0-9_-]+)',
-        r'https?://(?:www\.)?instagram\.com/reel/([a-zA-Z0-9_-]+)',
-        r'https?://(?:www\.)?instagram\.com/stories/([a-zA-Z0-9_-]+)',
-        r'https?://instagram\.com/p/([a-zA-Z0-9_-]+)',
-        r'https?://(?:www\.)?instagram\.com/tv/([a-zA-Z0-9_-]+)',
-    ]
-    
-    for pattern in patterns:
-        match = re.search(pattern, text)
-        if match:
-            return f"https://www.instagram.com/p/{match.group(1)}"
-    return None
+# ==================== HELPERS ====================
+def is_owner(uid: int) -> bool:
+    return uid == OWNER_ID
 
-def download_instagram_content(url: str, output_dir: Path = Path("downloads")) -> Optional[dict]:
-    """Download Instagram video/reel"""
-    output_dir.mkdir(exist_ok=True)
-    
-    ydl_opts = {
-        'outtmpl': str(output_dir / '%(id)s.%(ext)s'),
-        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-        'noplaylist': True,
-        'quiet': True,
-        'no_warnings': True,
-    }
-    
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            
-            video_file = None
-            for file in output_dir.glob(f"{info['id']}.*"):
-                if file.suffix in ['.mp4', '.mov']:
-                    video_file = str(file)
-                    break
-            
-            if video_file:
-                return {
-                    'file': video_file,
-                    'title': info.get('title', 'Instagram Video'),
-                    'duration': info.get('duration', 0),
-                    'uploader': info.get('uploader', 'Unknown'),
-                }
-    except Exception as e:
-        logger.error(f"Download error: {e}")
-    
-    return None
-
-async def send_instagram_content(chat_id: int, video_info: dict, caption: str):
-    """Send downloaded content to Telegram"""
-    try:
-        with open(video_info['file'], 'rb') as video:
-            await bot.send_video(
-                chat_id=chat_id,
-                video=video,
-                caption=caption,
-                duration=video_info.get('duration', 0),
-                supports_streaming=True
-            )
-    except Exception as e:
-        logger.error(f"Send error: {e}")
-    finally:
-        try:
-            Path(video_info['file']).unlink()
-        except:
-            pass
-
-# ==================== BROADCAST ====================
-async def broadcast_message(bot: Bot, message: str, users: List[Dict], 
-                           media_path: str = None, media_type: str = 'text') -> Dict:
-    """Broadcast message to all users"""
-    success = 0
-    failed = 0
-    skipped = 0
-    
-    for user in users:
-        try:
-            if media_type == 'text':
-                await bot.send_message(user['user_id'], message)
-            elif media_type == 'photo':
-                await bot.send_photo(user['user_id'], media_path, caption=message)
-            elif media_type == 'video':
-                await bot.send_video(user['user_id'], media_path, caption=message)
-            
-            success += 1
-        except TelegramBadRequest as e:
-            if 'blocked by the user' in str(e):
-                skipped += 1
-            else:
-                failed += 1
-        except Exception as e:
-            failed += 1
-        
-        await asyncio.sleep(0.1)
-    
-    return {'success': success, 'failed': failed, 'skipped': skipped}
+def is_staff(uid: int) -> bool:
+    return is_owner(uid) or db.is_admin(uid)
 
 # ==================== HANDLERS ====================
+
+# /start
 @dp.message(Command("start"))
-async def start_handler(message: types.Message):
-    db.add_user(
-        user_id=message.from_user.id,
-        username=message.from_user.username,
-        first_name=message.from_user.first_name,
-        last_name=message.from_user.last_name
+async def cmd_start(msg: types.Message):
+    db.upsert(msg.from_user.id, msg.from_user.username,
+              msg.from_user.first_name, msg.from_user.last_name)
+
+    text = (
+        f"{E['nft_magic']} <b>Welcome to Instagram Downloader Bot!</b>\n\n"
+        f"{E['app_ig']} Send me any <b>Instagram</b> link:\n"
+        f"  • Videos\n"
+        f"  • Reels\n"
+        f"  • Stories\n"
+        f"  • Posts\n\n"
+        f"{E['bolt']} <b>Free</b> · <b>Fast</b> · <b>No login needed</b>\n\n"
+        f"{E['india']} Made with ❤️ in India"
     )
-    
-    await message.answer(
-        f"""
-{get_emoji('eyes')} *✨ Welcome to Premium Instagram Bot!*
-{get_emoji('star')} 🚀 Download Instagram videos instantly
-{get_emoji('gem')} 💎 Premium features enabled
-{get_emoji('rocket')} 📢 Broadcast support available
+    await msg.answer(text, parse_mode="HTML", reply_markup=kb_main())
 
-{get_emoji('bell')} Send me any Instagram link:
-- Videos
-- Reels  
-- Stories
-- Posts
-        """,
-        reply_markup=create_main_menu(),
-        parse_mode="Markdown"
-    )
 
-@dp.callback_query(lambda c: c.data == "main_menu")
-async def main_menu(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"{get_emoji('eyes')} *✨ Premium Instagram Bot*",
-        reply_markup=create_main_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "start_bot")
-async def start_bot(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"{get_emoji('star')} *Bot Started!*\n\n{get_emoji('rocket')} Ready to download Instagram content!",
-        reply_markup=create_main_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "view_stats")
-async def view_stats(callback: types.CallbackQuery):
-    users = db.get_all_users()
-    await callback.message.edit_text(
-        f"""
-{get_emoji('eyes')} *📊 Statistics*
-{get_emoji('star')} 👥 Total Users: {len(users)}
-{get_emoji('gem')} 💎 Active: {len([u for u in users if not u.get('is_blocked')])}
-
-{get_emoji('rocket')} Keep engaging!
-        """,
-        reply_markup=create_main_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "premium")
-async def premium(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"""
-{get_emoji('eyes')} *💎 Premium Features*
-{get_emoji('star')} ✨ Fast Instagram downloads
-{get_emoji('gem')} 📊 User tracking
-{get_emoji('fire')} 🔊 Broadcast support
-{get_emoji('crown')} 👑 Admin controls
-{get_emoji('rocket')} 🚀 Auto-updates
-
-{get_emoji('sparkle')} All features ready!
-        """,
-        reply_markup=create_main_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "broadcast")
-async def broadcast(callback: types.CallbackQuery):
-    users = db.get_all_users()
-    await callback.message.edit_text(
-        f"""
-{get_emoji('eyes')} *📢 Broadcast Feature*
-{get_emoji('star')} Users available: {len(users)}
-{get_emoji('gem')} Broadcast to all users instantly
-
-{get_emoji('rocket')} Use admin panel to broadcast!
-        """,
-        reply_markup=create_admin_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "admin_menu")
-async def admin_menu(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"{get_emoji('crown')} *👑 Admin Panel*",
-        reply_markup=create_admin_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "admin_users")
-async def admin_users(callback: types.CallbackQuery):
-    users = db.get_all_users()
-    user_list = "\n".join([f"{get_emoji('star')} {u['first_name']} ({u['user_id']})" for u in users[:10]])
-    await callback.message.edit_text(
-        f"""
-{get_emoji('eyes')} *👥 Users* ({len(users)})
-{user_list}
-
-{get_emoji('rocket')} Showing first 10 users
-        """,
-        reply_markup=create_admin_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "admin_broadcast")
-async def admin_broadcast(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"{get_emoji('eyes')} *📢 Broadcast Menu*\n\n{get_emoji('star')} Select broadcast type:",
-        reply_markup=create_broadcast_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.callback_query(lambda c: c.data == "owner_panel")
-async def owner_panel(callback: types.CallbackQuery):
-    await callback.message.edit_text(
-        f"{get_emoji('crown')} *👑 Owner Panel*\n\n{get_emoji('rocket')} Full control panel",
-        reply_markup=create_admin_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
-
-@dp.message(lambda message: message.text and ('instagram.com' in message.text.lower()))
-async def instagram_link_handler(message: types.Message):
-    url = extract_instagram_url(message.text)
-    
-    if not url:
-        await message.answer(f"{get_emoji('skull')} ❌ Invalid Instagram link!")
-        return
-    
-    processing_msg = await message.answer(f"{get_emoji('eyes')} ⏳ Downloading... Please wait!")
-    
-    try:
-        video_info = download_instagram_content(url)
-        
-        if not video_info:
-            await bot.edit_message_text(
-                f"{get_emoji('skull')} ❌ Failed to download video!",
-                chat_id=message.chat.id,
-                message_id=processing_msg.message_id
-            )
-            return
-        
-        caption = f"{get_emoji('star')} {video_info['title']}\n\n"
-        caption += f"{get_emoji('gem')} Uploaded by: {video_info.get('uploader', 'Unknown')}\n"
-        caption += f"{get_emoji('eyes')} Downloaded by Premium Bot\n"
-        
-        await send_instagram_content(message.chat.id, video_info, caption)
-        
-        await bot.edit_message_text(
-            f"{get_emoji('verify')} ✅ Video downloaded successfully!",
-            chat_id=message.chat.id,
-            message_id=processing_msg.message_id
-        )
-        
-    except Exception as e:
-        logger.error(f"Handler error: {e}")
-        await bot.edit_message_text(
-            f"{get_emoji('skull')} ❌ Error: {str(e)}",
-            chat_id=message.chat.id,
-            message_id=processing_msg.message_id
-        )
-
+# /help
 @dp.message(Command("help"))
-async def help_handler(message: types.Message):
-    await message.answer(
-        f"""
-{get_emoji('eyes')} *💡 How to use:*
-1. Send Instagram link
-2. Wait for download
-3. Receive your video!
-
-{get_emoji('star')} Supports: Videos, Reels, Stories, Posts
-{get_emoji('rocket')} Broadcast available for admins
-        """,
-        parse_mode="Markdown"
+async def cmd_help(msg: types.Message):
+    await msg.answer(
+        f"{E['crystal']} <b>How to use:</b>\n\n"
+        f"1️⃣ Copy any Instagram link\n"
+        f"2️⃣ Paste it here\n"
+        f"3️⃣ Done! {E['rocket']}\n\n"
+        f"{E['star']} <b>Supported:</b> Videos · Reels · Stories · Posts",
+        parse_mode="HTML", reply_markup=kb_back()
     )
+
+
+# /broadcast (owner only)
+@dp.message(Command("broadcast"))
+async def cmd_broadcast(msg: types.Message):
+    if not is_staff(msg.from_user.id):
+        return await msg.answer(f"{E['skull']} Not authorised!")
+
+    # Format: /broadcast Your message here
+    text = msg.text.partition(' ')[2].strip()
+    if not text:
+        return await msg.answer(
+            f"{E['bell']} Usage:\n<code>/broadcast Your message here</code>",
+            parse_mode="HTML"
+        )
+
+    users   = db.all_users()
+    ok = fail = blocked = 0
+
+    status_msg = await msg.answer(f"{E['rocket']} Broadcasting to {len(users)} users…")
+
+    for u in users:
+        try:
+            await bot.send_message(u['user_id'], text)
+            ok += 1
+        except TelegramBadRequest as e:
+            if 'blocked' in str(e).lower():
+                db.block(u['user_id'])
+                blocked += 1
+            else:
+                fail += 1
+        except Exception:
+            fail += 1
+        await asyncio.sleep(0.05)   # 20 msg/s — safe rate
+
+    await status_msg.edit_text(
+        f"{E['verify']} <b>Broadcast done!</b>\n\n"
+        f"{E['star']} Sent:    {ok}\n"
+        f"{E['skull']} Blocked: {blocked}\n"
+        f"{E['bolt']}  Failed:  {fail}",
+        parse_mode="HTML"
+    )
+
+
+# /block & /unblock (owner only)
+@dp.message(Command("block"))
+async def cmd_block(msg: types.Message):
+    if not is_owner(msg.from_user.id):
+        return
+    uid = msg.text.partition(' ')[2].strip()
+    if uid.isdigit():
+        db.block(int(uid))
+        await msg.answer(f"{E['skull']} User {uid} blocked.")
+
+@dp.message(Command("unblock"))
+async def cmd_unblock(msg: types.Message):
+    if not is_owner(msg.from_user.id):
+        return
+    uid = msg.text.partition(' ')[2].strip()
+    if uid.isdigit():
+        db.unblock(int(uid))
+        await msg.answer(f"{E['verify']} User {uid} unblocked.")
+
+
+# /stats
+@dp.message(Command("stats"))
+async def cmd_stats(msg: types.Message):
+    if not is_staff(msg.from_user.id):
+        return
+    await msg.answer(
+        f"{E['chart']} <b>Stats</b>\n\n"
+        f"{E['star']} Total users: <b>{db.total()}</b>",
+        parse_mode="HTML"
+    )
+
+
+# ---- Callback queries ----
+
+@dp.callback_query(lambda c: c.data == "back_main")
+async def cb_back(call: types.CallbackQuery):
+    db.upsert(call.from_user.id, call.from_user.username,
+              call.from_user.first_name, call.from_user.last_name)
+    await call.message.edit_text(
+        f"{E['nft_magic']} <b>Instagram Downloader Bot</b>\n\n"
+        f"{E['app_ig']} Send me any Instagram link!",
+        parse_mode="HTML", reply_markup=kb_main()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "stats")
+async def cb_stats(call: types.CallbackQuery):
+    await call.message.edit_text(
+        f"{E['chart']} <b>Stats</b>\n\n"
+        f"{E['star']} Total users: <b>{db.total()}</b>",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "how")
+async def cb_how(call: types.CallbackQuery):
+    await call.message.edit_text(
+        f"{E['app_ig']} <b>How to download:</b>\n\n"
+        f"Just paste any Instagram link here!\n\n"
+        f"<code>https://www.instagram.com/reel/XXXXX</code>",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "help_cb")
+async def cb_help(call: types.CallbackQuery):
+    await call.message.edit_text(
+        f"{E['crystal']} <b>How to use:</b>\n\n"
+        f"1️⃣ Copy any Instagram link\n"
+        f"2️⃣ Paste it here\n"
+        f"3️⃣ Done! {E['rocket']}\n\n"
+        f"{E['star']} <b>Supported:</b> Videos · Reels · Stories",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "admin")
+async def cb_admin(call: types.CallbackQuery):
+    if not is_staff(call.from_user.id):
+        return await call.answer("Not authorised!", show_alert=True)
+    await call.message.edit_text(
+        f"{E['crown']} <b>Admin Panel</b>",
+        parse_mode="HTML", reply_markup=kb_admin()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "a_users")
+async def cb_a_users(call: types.CallbackQuery):
+    if not is_staff(call.from_user.id):
+        return await call.answer("Not authorised!", show_alert=True)
+    users = db.all_users()
+    lines = [
+        f"{E['star']} {u['first_name'] or 'Unknown'} — <code>{u['user_id']}</code>"
+        for u in users[:15]
+    ]
+    await call.message.edit_text(
+        f"{E['crown']} <b>Users ({db.total()} total)</b>\n\n" + "\n".join(lines),
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data == "a_broadcast")
+async def cb_a_broadcast(call: types.CallbackQuery):
+    if not is_staff(call.from_user.id):
+        return await call.answer("Not authorised!", show_alert=True)
+    await call.message.edit_text(
+        f"{E['rocket']} <b>Broadcast</b>\n\n"
+        f"Use this command:\n"
+        f"<code>/broadcast Your message here</code>",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+@dp.callback_query(lambda c: c.data in ("a_block", "a_unblock"))
+async def cb_a_block(call: types.CallbackQuery):
+    if not is_staff(call.from_user.id):
+        return await call.answer("Not authorised!", show_alert=True)
+    action = "block" if call.data == "a_block" else "unblock"
+    await call.message.edit_text(
+        f"{E['skull']} <b>{action.capitalize()} User</b>\n\n"
+        f"Use command:\n<code>/{action} USER_ID</code>",
+        parse_mode="HTML", reply_markup=kb_back()
+    )
+    await call.answer()
+
+
+# ---- Instagram link handler ----
+@dp.message(lambda m: m.text and bool(INSTA_PATTERN.search(m.text)))
+async def handle_insta_link(msg: types.Message):
+    db.upsert(msg.from_user.id, msg.from_user.username,
+              msg.from_user.first_name, msg.from_user.last_name)
+
+    url_match = INSTA_PATTERN.search(msg.text)
+    if not url_match:
+        return await msg.answer(f"{E['skull']} Invalid link!")
+
+    # Reconstruct clean URL
+    url = msg.text.strip().split('?')[0]  # strip query params
+
+    wait = await msg.answer(f"{E['bolt']} Downloading… please wait ⏳")
+
+    info = await asyncio.get_event_loop().run_in_executor(None, download_video, url)
+
+    if not info:
+        await wait.edit_text(
+            f"{E['skull']} <b>Download failed!</b>\n\n"
+            f"Possible reasons:\n"
+            f"• Private account\n"
+            f"• Deleted post\n"
+            f"• Instagram rate limit\n\n"
+            f"Try again in a few seconds.",
+            parse_mode="HTML"
+        )
+        return
+
+    caption = (
+        f"{E['app_ig']} <b>{info['title'][:100]}</b>\n"
+        f"{E['star']} By: {info['uploader']}\n"
+        f"{E['rocket']} Downloaded via Premium Bot"
+    )
+
+    try:
+        with open(info['path'], 'rb') as vf:
+            await msg.answer_video(
+                video=vf,
+                caption=caption,
+                duration=info['duration'],
+                supports_streaming=True,
+                parse_mode="HTML"
+            )
+        await wait.delete()
+    except Exception as e:
+        await wait.edit_text(f"{E['skull']} Send error: {e}")
+    finally:
+        try:
+            Path(info['path']).unlink(missing_ok=True)
+        except Exception:
+            pass
+
 
 # ==================== MAIN ====================
 async def main():
-    if not all([API_ID, API_HASH, BOT_TOKEN]):
-        print(f"{get_emoji('eyes')} ❌ Please configure .env file!")
+    if not BOT_TOKEN:
+        print("❌ BOT_TOKEN missing in .env")
         return
-    
     if OWNER_ID == 0:
-        print(f"{get_emoji('eyes')} ❌ Please set OWNER_ID in .env!")
+        print("❌ OWNER_ID missing in .env")
         return
-    
-    try:
-        owner = await bot.get_chat(OWNER_ID)
-        if not getattr(owner, 'is_premium', False):
-            print(f"{get_emoji('crown')} ❌ Owner must have Telegram Premium!")
-            return
-    except Exception as e:
-        print(f"{get_emoji('eyes')} ❌ Error checking owner: {e}")
-        return
-    
-    print(f"{get_emoji('eyes')} ✅ Premium Instagram Bot Starting...")
-    print(f"{get_emoji('rocket')} 🔥 Ready to download videos!")
-    print(f"{get_emoji('star')} 📢 Broadcast feature enabled!")
-    
+
+    me = await bot.get_me()
+    print(f"✅ Bot started: @{me.username}")
+    print(f"👑 Owner ID  : {OWNER_ID}")
+    print(f"🍪 Cookies   : {'YES — ' + COOKIE_FILE if Path(COOKIE_FILE).exists() else 'NO (optional)'}")
+    print(f"🚀 Polling…")
+
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print(f"{get_emoji('eyes')} ❌ Bot stopped!")
+        print("Bot stopped.")
