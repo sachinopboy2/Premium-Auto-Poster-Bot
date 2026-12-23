@@ -210,54 +210,57 @@ def download_video(url: str) -> Optional[Dict]:
     return None
 
 # ==================== KEYBOARDS ====================
+# Buttons me plain Unicode emojis kaam karte hain
+# Animated custom emojis sirf message TEXT me kaam karte hain
+
 def kb_start() -> InlineKeyboardMarkup:
-    """Rich start menu buttons with premium emojis"""
     b = InlineKeyboardBuilder()
+    b.button(text="📸 Download Video",   callback_data="how")
+    b.button(text="🔮 How to Use",       callback_data="help_cb")
+    b.button(text="📊 Stats",            callback_data="stats")
+    b.button(text="⭐ Features",         callback_data="features")
+    b.button(text="👑 Admin Panel",      callback_data="admin")
+    b.button(text="💬 Support",          callback_data="support")
+    b.button(text="📤 Share Bot",        callback_data="share_bot")
+# ==================== KEYBOARDS ====================
+# Buttons me plain Unicode emojis kaam karte hain
+# Animated custom emojis sirf message TEXT me kaam karte hain
 
-    # Row 1 - Main actions
-    b.button(text=f"{E['app_ig']} Download Video",   callback_data="how")
-    b.button(text=f"{E['crystal']} How to Use",      callback_data="help_cb")
-
-    # Row 2 - Info
-    b.button(text=f"{E['chart']} Stats",             callback_data="stats")
-    b.button(text=f"{E['nft_star']} Features",       callback_data="features")
-
-    # Row 3 - Admin & Support
-    b.button(text=f"{E['crown']} Admin Panel",       callback_data="admin")
-    b.button(text=f"{E['tg']} Support",              callback_data="support")
-
-    # Row 4 - Full width
-    b.button(text=f"{E['share']} Share Bot",         callback_data="share_bot")
-
+def kb_start() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text="📸 Download Video",   callback_data="how")
+    b.button(text="🔮 How to Use",       callback_data="help_cb")
+    b.button(text="📊 Stats",            callback_data="stats")
+    b.button(text="⭐ Features",         callback_data="features")
+    b.button(text="👑 Admin Panel",      callback_data="admin")
+    b.button(text="💬 Support",          callback_data="support")
+    b.button(text="📤 Share Bot",        callback_data="share_bot")
     b.adjust(2, 2, 2, 1)
     return b.as_markup()
 
 def kb_help() -> InlineKeyboardMarkup:
-    """Help page buttons"""
     b = InlineKeyboardBuilder()
-
-    b.button(text=f"{E['app_ig']} Instagram Video",  callback_data="help_video")
-    b.button(text=f"{E['app_ig']} Instagram Reel",   callback_data="help_reel")
-    b.button(text=f"{E['app_ig']} Instagram Story",  callback_data="help_story")
-    b.button(text=f"{E['bolt']} Quick Download",     callback_data="how")
-    b.button(text=f"{E['arrow']} Back to Start",     callback_data="back_main")
-
+    b.button(text="📸 Instagram Video",  callback_data="help_video")
+    b.button(text="🎬 Instagram Reel",   callback_data="help_reel")
+    b.button(text="📖 Instagram Story",  callback_data="help_story")
+    b.button(text="⚡ Quick Download",   callback_data="how")
+    b.button(text="🏠 Back to Start",    callback_data="back_main")
     b.adjust(2, 2, 1)
     return b.as_markup()
 
 def kb_admin() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(text=f"{E['star']} Users List",         callback_data="a_users")
-    b.button(text=f"{E['rocket']} Broadcast",        callback_data="a_broadcast")
-    b.button(text=f"{E['skull']} Block User",        callback_data="a_block")
-    b.button(text=f"{E['verify']} Unblock User",     callback_data="a_unblock")
-    b.button(text=f"{E['arrow']} Back",              callback_data="back_main")
+    b.button(text="⭐ Users List",       callback_data="a_users")
+    b.button(text="🚀 Broadcast",        callback_data="a_broadcast")
+    b.button(text="💀 Block User",       callback_data="a_block")
+    b.button(text="✔️ Unblock User",    callback_data="a_unblock")
+    b.button(text="🏠 Back",             callback_data="back_main")
     b.adjust(2, 2, 1)
     return b.as_markup()
 
 def kb_back() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    b.button(text=f"{E['arrow']} Back to Start", callback_data="back_main")
+    b.button(text="🏠 Back to Start", callback_data="back_main")
     return b.as_markup()
 
 # ==================== HELPERS ====================
