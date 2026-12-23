@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Premium Instagram Downloader Bot
-Free + Fast download using yt-dlp with SQLite user DB + Broadcast
+Fixed: ffmpeg not required + animated emojis via MessageEntity
 """
 
 import asyncio
@@ -15,7 +15,10 @@ from typing import List, Dict, Optional
 
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardMarkup,
+    MessageEntity,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.exceptions import TelegramBadRequest
 
@@ -34,30 +37,65 @@ DOWNLOAD_DIR = Path("downloads")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-# ==================== PREMIUM ANIMATED EMOJIS ====================
-# Plain Unicode emojis - work for everyone
+# ==================== ANIMATED EMOJI IDs ====================
+# Ye IDs Telegram Premium animated emojis hain
+# MessageEntity ke through bheje jaate hain - HTML nahi
+EMOJI_IDS = {
+    'eyes':       5039623284056917259,
+    'gem':        5042050649248760772,
+    'bell':       5042111805288089118,
+    'star':       5042176294222037888,
+    'skull':      5042209657527993345,
+    'crystal':    5042302287087666158,
+    'bolt':       5042334757040423886,
+    'arrow':      5042341817966658405,
+    'crown':      5193205524945991463,
+    'india':      5291933173674957761,
+    'app_ig':     5319160079465857105,
+    'app_sp':     5321403907820240828,
+    'app_fb':     5323261730283863478,
+    'tg':         5323379047315555501,
+    'app_sc':     5323687726615119535,
+    'app_tw':     5325726234057915652,
+    'app_tt':     5327982530702359565,
+    'app_tg':     5330237710655306682,
+    'app_yt':     5334807822146225472,
+    'coin':       5368324170671202286,
+    'nft_magic':  5411210419849163902,
+    'nft_star':   5411218262459445111,
+    'nft_flower': 5411249589950902826,
+    'nft_candy':  5411311574918919629,
+    'chart':      5431815452437257407,
+    'share':      5471952986970267163,
+    'king':       6118200816030453230,
+    'verify':     6118312180237472069,
+    'cool':       6118528371711286858,
+    'fire':       6176831191249850175,
+    'diamond':    6176831826905010126,
+    'rocket':     6267008582294705964,
+}
+
+# Unicode fallbacks (for non-premium users)
 E = {
-    'eyes':       '👁️',
+    'eyes':       '👁',
     'gem':        '💎',
     'bell':       '🔔',
     'star':       '⭐',
     'skull':      '💀',
     'crystal':    '🔮',
     'bolt':       '⚡',
-    'arrow':      '➡️',
+    'arrow':      '➡',
     'crown':      '👑',
     'india':      '🇮🇳',
     'app_ig':     '📸',
     'app_sp':     '🎵',
     'app_fb':     '📘',
     'tg':         '💬',
-    'app_dc':     '💬',
     'app_sc':     '👻',
     'app_tw':     '🐦',
-    'app_snd':    '🔊',
     'app_tt':     '🎵',
     'app_tg':     '📲',
-    'app_yt':     '▶️',
+    'app_yt':     '▶',
     'coin':       '💰',
     'nft_magic':  '✨',
     'nft_star':   '⭐',
@@ -66,12 +104,44 @@ E = {
     'chart':      '📊',
     'share':      '📤',
     'king':       '👑',
-    'verify':     '✔️',
+    'verify':     '✅',
     'cool':       '😎',
     'fire':       '🔥',
     'diamond':    '💎',
     'rocket':     '🚀',
 }
+
+
+def build_animated_msg(lines: List[tuple]) -> tuple:
+    """
+    Build message text + entities for animated emojis.
+    
+    lines = list of tuples:
+      ('text', None)         -> plain text
+      ('emoji_key', 'emoji') -> animated emoji
+    
+    Returns (text, entities)
+    """
+    text = ''
+    entities = []
+
+    for content, emoji_key in lines:
+        if emoji_key and emoji_key in EMOJI_IDS:
+            # Animated custom emoji entity
+            offset = len(text.encode('utf-16-le')) // 2
+            text += content
+            length = len(content.encode('utf-16-le')) // 2
+            entities.append(MessageEntity(
+                type='custom_emoji',
+                offset=offset,
+                length=length,
+                custom_emoji_id=str(EMOJI_IDS[emoji_key])
+            ))
+        else:
+            text += content
+
+    return text, entities
+
 
 # ==================== LOGGING ====================
 logging.basicConfig(
@@ -154,9 +224,6 @@ def is_staff(uid: int) -> bool:
     return is_owner(uid) or db.is_admin(uid)
 
 # ==================== KEYBOARDS ====================
-# NOTE: Inline button text me animated emoji NAHI dikhte
-#       Animated emojis sirf message body me dikhte hain
-
 def kb_start() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     b.button(text="📸 Download Video",  callback_data="how")
@@ -184,7 +251,7 @@ def kb_admin() -> InlineKeyboardMarkup:
     b.button(text="⭐ Users List",     callback_data="a_users")
     b.button(text="🚀 Broadcast",      callback_data="a_broadcast")
     b.button(text="💀 Block User",     callback_data="a_block")
-    b.button(text="✔️ Unblock User",  callback_data="a_unblock")
+    b.button(text="✅ Unblock User",   callback_data="a_unblock")
     b.button(text="🏠 Back",           callback_data="back_main")
     b.adjust(2, 2, 1)
     return b.as_markup()
@@ -201,17 +268,20 @@ INSTA_RE = re.compile(
 )
 
 def build_ydl_opts(out_tmpl: str) -> dict:
+    import shutil
+    ffmpeg_ok = shutil.which('ffmpeg') is not None
+
     opts = {
-        'outtmpl':                      out_tmpl,
-        'format':                       'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-        'merge_output_format':          'mp4',
-        'noplaylist':                   True,
-        'quiet':                        True,
-        'no_warnings':                  True,
-        'socket_timeout':               30,
-        'concurrent_fragment_downloads': 4,
-        'retries':                      3,
-        'fragment_retries':             3,
+        'outtmpl':       out_tmpl,
+        # If ffmpeg available use best quality, else single file mp4
+        'format':        'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best'
+                         if ffmpeg_ok else 'best[ext=mp4]/best',
+        'noplaylist':    True,
+        'quiet':         True,
+        'no_warnings':   True,
+        'socket_timeout': 30,
+        'retries':       3,
+        'fragment_retries': 3,
         'http_headers': {
             'User-Agent': (
                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -221,8 +291,13 @@ def build_ydl_opts(out_tmpl: str) -> dict:
             'Accept-Language': 'en-US,en;q=0.9',
         },
     }
+    if ffmpeg_ok:
+        opts['merge_output_format'] = 'mp4'
+        opts['concurrent_fragment_downloads'] = 4
+
     if Path(COOKIE_FILE).exists():
         opts['cookiefile'] = COOKIE_FILE
+
     return opts
 
 def download_video(url: str) -> Optional[Dict]:
@@ -233,7 +308,7 @@ def download_video(url: str) -> Optional[Dict]:
             info = ydl.extract_info(url, download=True)
         video_id = info.get('id', '')
         for f in DOWNLOAD_DIR.glob(f"{video_id}.*"):
-            if f.suffix.lower() in ('.mp4', '.mov', '.webm'):
+            if f.suffix.lower() in ('.mp4', '.mov', '.webm', '.mkv'):
                 return {
                     'path':     str(f),
                     'title':    info.get('title') or 'Instagram Video',
@@ -243,26 +318,8 @@ def download_video(url: str) -> Optional[Dict]:
     except yt_dlp.utils.DownloadError as e:
         logger.warning(f"yt-dlp: {e}")
     except Exception as e:
-        logger.error(f"download_video unexpected: {e}")
+        logger.error(f"download_video: {e}")
     return None
-
-# ==================== START TEXT ====================
-def start_text(name: str) -> str:
-    total = db.total()
-    return (
-        f"{E['nft_magic']} <b>Welcome, {name}!</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['app_ig']} <b>Instagram Downloader Bot</b>\n\n"
-        f"{E['bolt']} Download any Instagram content:\n"
-        f"  {E['nft_star']} Videos\n"
-        f"  {E['nft_star']} Reels\n"
-        f"  {E['nft_star']} Stories\n"
-        f"  {E['nft_star']} Posts\n\n"
-        f"{E['fire']} <b>Free · Fast · No login needed</b>\n\n"
-        f"{E['chart']} <b>{total}</b> users have used this bot\n\n"
-        f"{'━' * 26}\n"
-        f"{E['india']} Made with ❤️ in India"
-    )
 
 # ==================== HANDLERS ====================
 
@@ -270,42 +327,57 @@ def start_text(name: str) -> str:
 async def cmd_start(msg: types.Message):
     db.upsert(msg.from_user.id, msg.from_user.username,
               msg.from_user.first_name, msg.from_user.last_name)
-    name = msg.from_user.first_name or "Friend"
-    await msg.answer(start_text(name), parse_mode="HTML", reply_markup=kb_start())
+    name  = msg.from_user.first_name or "Friend"
+    total = db.total()
+
+    text, entities = build_animated_msg([
+        (E['nft_magic'], 'nft_magic'), (f' Welcome, {name}!\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['app_ig'], 'app_ig'), (' Instagram Downloader Bot\n\n', None),
+        (E['bolt'], 'bolt'), (' Download any Instagram content:\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Videos\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Reels\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Stories\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Posts\n\n', None),
+        (E['fire'], 'fire'), (' Free · Fast · No login needed\n\n', None),
+        (E['chart'], 'chart'), (f' {total} users have used this bot\n\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n', None),
+        (E['india'], 'india'), (' Made with ❤️ in India', None),
+    ])
+    await msg.answer(text, entities=entities, reply_markup=kb_start())
 
 
 @dp.message(Command("help"))
 async def cmd_help(msg: types.Message):
-    await msg.answer(
-        f"{E['crystal']} <b>Help & Guide</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['bolt']} <b>How to download:</b>\n\n"
-        f"1️⃣ Open Instagram app\n"
-        f"2️⃣ Open any video / reel / story\n"
-        f"3️⃣ Tap <b>Share</b> → <b>Copy Link</b>\n"
-        f"4️⃣ Paste link here\n"
-        f"5️⃣ Done! {E['rocket']}\n\n"
-        f"{'━' * 26}\n"
-        f"{E['nft_star']} <b>Supported:</b>\n"
-        f"  • instagram.com/p/...\n"
-        f"  • instagram.com/reel/...\n"
-        f"  • instagram.com/stories/...\n"
-        f"  • instagram.com/tv/...\n\n"
-        f"{E['skull']} <b>Not supported:</b> Private accounts",
-        parse_mode="HTML",
-        reply_markup=kb_help()
-    )
+    text, entities = build_animated_msg([
+        (E['crystal'], 'crystal'), (' Help & Guide\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['bolt'], 'bolt'), (' How to download:\n\n', None),
+        ('1️⃣ Open Instagram app\n', None),
+        ('2️⃣ Open any video / reel / story\n', None),
+        ('3️⃣ Tap Share → Copy Link\n', None),
+        ('4️⃣ Paste link here\n', None),
+        ('5️⃣ Done! ', None), (E['rocket'], 'rocket'), ('\n\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n', None),
+        (E['nft_star'], 'nft_star'), (' Supported:\n', None),
+        ('  • instagram.com/p/...\n', None),
+        ('  • instagram.com/reel/...\n', None),
+        ('  • instagram.com/stories/...\n', None),
+        ('  • instagram.com/tv/...\n\n', None),
+        (E['skull'], 'skull'), (' Not supported: Private accounts', None),
+    ])
+    await msg.answer(text, entities=entities, reply_markup=kb_help())
 
 
 @dp.message(Command("stats"))
 async def cmd_stats(msg: types.Message):
     if not is_staff(msg.from_user.id):
         return
-    await msg.answer(
-        f"{E['chart']} <b>Bot Statistics</b>\n\n"
-        f"{E['star']} Total users: <b>{db.total()}</b>",
-        parse_mode="HTML"
-    )
+    text, entities = build_animated_msg([
+        (E['chart'], 'chart'), (' Bot Statistics\n\n', None),
+        (E['star'], 'star'), (f' Total users: {db.total()}', None),
+    ])
+    await msg.answer(text, entities=entities)
 
 
 @dp.message(Command("broadcast"))
@@ -315,15 +387,11 @@ async def cmd_broadcast(msg: types.Message):
     text = msg.text.partition(' ')[2].strip()
     if not text:
         return await msg.answer(
-            f"{E['bell']} Usage:\n<code>/broadcast Your message here</code>",
-            parse_mode="HTML"
+            f"{E['bell']} Usage:\n/broadcast Your message here"
         )
-    users = db.all_active()
+    users  = db.all_active()
     ok = fail = blocked = 0
-    status = await msg.answer(
-        f"{E['rocket']} Broadcasting to <b>{len(users)}</b> users…",
-        parse_mode="HTML"
-    )
+    status = await msg.answer(f"{E['rocket']} Broadcasting to {len(users)} users...")
     for u in users:
         try:
             await bot.send_message(u['user_id'], text)
@@ -338,11 +406,10 @@ async def cmd_broadcast(msg: types.Message):
             fail += 1
         await asyncio.sleep(0.05)
     await status.edit_text(
-        f"{E['verify']} <b>Broadcast done!</b>\n\n"
-        f"{E['star']} Sent: <b>{ok}</b>\n"
-        f"{E['skull']} Blocked: <b>{blocked}</b>\n"
-        f"{E['bolt']} Failed: <b>{fail}</b>",
-        parse_mode="HTML"
+        f"{E['verify']} Broadcast done!\n\n"
+        f"{E['star']} Sent: {ok}\n"
+        f"{E['skull']} Blocked: {blocked}\n"
+        f"{E['bolt']} Failed: {fail}"
     )
 
 
@@ -353,7 +420,7 @@ async def cmd_block(msg: types.Message):
     uid = msg.text.partition(' ')[2].strip()
     if uid.isdigit():
         db.block(int(uid))
-        await msg.answer(f"{E['skull']} User <code>{uid}</code> blocked.", parse_mode="HTML")
+        await msg.answer(f"{E['skull']} User {uid} blocked.")
 
 
 @dp.message(Command("unblock"))
@@ -363,7 +430,7 @@ async def cmd_unblock(msg: types.Message):
     uid = msg.text.partition(' ')[2].strip()
     if uid.isdigit():
         db.unblock(int(uid))
-        await msg.answer(f"{E['verify']} User <code>{uid}</code> unblocked.", parse_mode="HTML")
+        await msg.answer(f"{E['verify']} User {uid} unblocked.")
 
 
 # ---- Callbacks ----
@@ -372,180 +439,184 @@ async def cmd_unblock(msg: types.Message):
 async def cb_back(call: types.CallbackQuery):
     db.upsert(call.from_user.id, call.from_user.username,
               call.from_user.first_name, call.from_user.last_name)
-    name = call.from_user.first_name or "Friend"
-    await call.message.edit_text(
-        start_text(name), parse_mode="HTML", reply_markup=kb_start()
-    )
+    name  = call.from_user.first_name or "Friend"
+    total = db.total()
+    text, entities = build_animated_msg([
+        (E['nft_magic'], 'nft_magic'), (f' Welcome, {name}!\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['app_ig'], 'app_ig'), (' Instagram Downloader Bot\n\n', None),
+        (E['bolt'], 'bolt'), (' Download any Instagram content:\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Videos\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Reels\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Stories\n', None),
+        ('  ', None), (E['nft_star'], 'nft_star'), (' Posts\n\n', None),
+        (E['fire'], 'fire'), (' Free · Fast · No login needed\n\n', None),
+        (E['chart'], 'chart'), (f' {total} users have used this bot\n\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n', None),
+        (E['india'], 'india'), (' Made with ❤️ in India', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_start())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "stats")
 async def cb_stats(call: types.CallbackQuery):
-    await call.message.edit_text(
-        f"{E['chart']} <b>Bot Statistics</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['star']} Total users: <b>{db.total()}</b>\n"
-        f"{E['fire']} Bot running 24/7",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['chart'], 'chart'), (' Bot Statistics\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['star'], 'star'), (f' Total users: {db.total()}\n', None),
+        (E['fire'], 'fire'), (' Bot running 24/7', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "features")
 async def cb_features(call: types.CallbackQuery):
-    await call.message.edit_text(
-        f"{E['nft_magic']} <b>Bot Features</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['app_ig']} Instagram Video / Reel / Story\n"
-        f"{E['rocket']} Super Fast Downloads\n"
-        f"{E['fire']} 100% Free\n"
-        f"{E['verify']} No Login Required\n"
-        f"{E['crown']} Admin Panel\n"
-        f"{E['chart']} User Statistics\n"
-        f"{E['bell']} Broadcast System",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['nft_magic'], 'nft_magic'), (' Bot Features\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['app_ig'], 'app_ig'), (' Instagram Video / Reel / Story\n', None),
+        (E['rocket'], 'rocket'), (' Super Fast Downloads\n', None),
+        (E['fire'], 'fire'), (' 100% Free\n', None),
+        (E['verify'], 'verify'), (' No Login Required\n', None),
+        (E['crown'], 'crown'), (' Admin Panel\n', None),
+        (E['chart'], 'chart'), (' User Statistics\n', None),
+        (E['bell'], 'bell'), (' Broadcast System', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "support")
 async def cb_support(call: types.CallbackQuery):
-    await call.message.edit_text(
-        f"{E['tg']} <b>Support</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['star']} Need help? Use /help command\n"
-        f"{E['bell']} Contact bot owner for issues",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['tg'], 'tg'), (' Support\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['star'], 'star'), (' Need help? Use /help command\n', None),
+        (E['bell'], 'bell'), (' Contact bot owner for issues', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "share_bot")
 async def cb_share(call: types.CallbackQuery):
     me = await bot.get_me()
-    await call.message.edit_text(
-        f"{E['share']} <b>Share this Bot!</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['rocket']} Bot link:\n"
-        f"<code>https://t.me/{me.username}</code>\n\n"
-        f"{E['nft_magic']} Download Instagram videos free!",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['share'], 'share'), (' Share this Bot!\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['rocket'], 'rocket'), (f' https://t.me/{me.username}\n\n', None),
+        (E['nft_magic'], 'nft_magic'), (' Download Instagram videos free!', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "how")
 async def cb_how(call: types.CallbackQuery):
-    await call.message.edit_text(
-        f"{E['app_ig']} <b>How to Download</b>\n"
-        f"{'━' * 26}\n\n"
-        f"1️⃣ Open Instagram app\n"
-        f"2️⃣ Open any video / reel / story\n"
-        f"3️⃣ Tap <b>Share</b> → <b>Copy Link</b>\n"
-        f"4️⃣ Paste link here\n"
-        f"5️⃣ Receive your video! {E['rocket']}\n\n"
-        f"{'━' * 26}\n"
-        f"{E['bolt']} Example:\n"
-        f"<code>https://www.instagram.com/reel/XXXXX</code>",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['app_ig'], 'app_ig'), (' How to Download\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        ('1️⃣ Open Instagram app\n', None),
+        ('2️⃣ Open any video / reel / story\n', None),
+        ('3️⃣ Tap Share → Copy Link\n', None),
+        ('4️⃣ Paste link here\n', None),
+        ('5️⃣ Receive your video! ', None), (E['rocket'], 'rocket'), ('\n\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n', None),
+        (E['bolt'], 'bolt'), (' Example:\nhttps://www.instagram.com/reel/XXXXX', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "help_cb")
 async def cb_help_cb(call: types.CallbackQuery):
-    await call.message.edit_text(
-        f"{E['crystal']} <b>Help & Guide</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['bolt']} <b>Steps:</b>\n\n"
-        f"1️⃣ Copy Instagram link\n"
-        f"2️⃣ Paste here\n"
-        f"3️⃣ Done! {E['rocket']}\n\n"
-        f"{E['nft_star']} <b>Supported:</b>\n"
-        f"  • Videos · Reels · Stories · Posts\n\n"
-        f"{E['skull']} <b>Not supported:</b> Private accounts",
-        parse_mode="HTML", reply_markup=kb_help()
-    )
+    text, entities = build_animated_msg([
+        (E['crystal'], 'crystal'), (' Help & Guide\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['bolt'], 'bolt'), (' Steps:\n\n', None),
+        ('1️⃣ Copy Instagram link\n', None),
+        ('2️⃣ Paste here\n', None),
+        ('3️⃣ Done! ', None), (E['rocket'], 'rocket'), ('\n\n', None),
+        (E['nft_star'], 'nft_star'), (' Supported: Videos · Reels · Stories\n\n', None),
+        (E['skull'], 'skull'), (' Not supported: Private accounts', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_help())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data in ("help_video", "help_reel", "help_story"))
 async def cb_help_types(call: types.CallbackQuery):
     tips = {
-        "help_video": ("📸 Instagram Video",
-                       "instagram.com/p/XXXXX\ninstagram.com/tv/XXXXX"),
-        "help_reel":  ("🎬 Instagram Reel",
-                       "instagram.com/reel/XXXXX"),
-        "help_story": ("📖 Instagram Story",
-                       "instagram.com/stories/username/XXXXX"),
+        "help_video": ("📸 Instagram Video", "instagram.com/p/XXXXX\ninstagram.com/tv/XXXXX"),
+        "help_reel":  ("🎬 Instagram Reel",  "instagram.com/reel/XXXXX"),
+        "help_story": ("📖 Instagram Story", "instagram.com/stories/username/XXXXX"),
     }
     title, example = tips[call.data]
-    await call.message.edit_text(
-        f"{title}\n"
-        f"{'━' * 26}\n\n"
-        f"{E['bolt']} Link format:\n"
-        f"<code>{example}</code>\n\n"
-        f"1️⃣ Copy the link\n"
-        f"2️⃣ Paste here\n"
-        f"3️⃣ Receive your video! {E['rocket']}",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (title + '\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['bolt'], 'bolt'), (f' Link format:\n{example}\n\n', None),
+        ('1️⃣ Copy the link\n2️⃣ Paste here\n3️⃣ Receive your video! ', None),
+        (E['rocket'], 'rocket'), ('', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "admin")
 async def cb_admin(call: types.CallbackQuery):
     if not is_staff(call.from_user.id):
-        return await call.answer("❌ Not authorised!", show_alert=True)
-    await call.message.edit_text(
-        f"{E['crown']} <b>Admin Panel</b>\n"
-        f"{'━' * 26}\n\n"
-        f"{E['star']} Total users: <b>{db.total()}</b>",
-        parse_mode="HTML", reply_markup=kb_admin()
-    )
+        return await call.answer("Not authorised!", show_alert=True)
+    text, entities = build_animated_msg([
+        (E['crown'], 'crown'), (' Admin Panel\n', None),
+        ('━━━━━━━━━━━━━━━━━━━━━━━━━\n\n', None),
+        (E['star'], 'star'), (f' Total users: {db.total()}', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_admin())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "a_users")
 async def cb_a_users(call: types.CallbackQuery):
     if not is_staff(call.from_user.id):
-        return await call.answer("❌ Not authorised!", show_alert=True)
+        return await call.answer("Not authorised!", show_alert=True)
     users = db.all_active()
-    lines = [
-        f"{E['star']} {u['first_name'] or 'Unknown'} — <code>{u['user_id']}</code>"
+    lines = "\n".join([
+        f"{E['star']} {u['first_name'] or 'Unknown'} — {u['user_id']}"
         for u in users[:15]
-    ]
-    text = (
-        f"{E['crown']} <b>Users ({db.total()} total)</b>\n\n"
-        + ("\n".join(lines) if lines else "No users yet")
-    )
-    await call.message.edit_text(text, parse_mode="HTML", reply_markup=kb_back())
+    ])
+    text, entities = build_animated_msg([
+        (E['crown'], 'crown'), (f' Users ({db.total()} total)\n\n', None),
+        (lines if lines else 'No users yet', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data == "a_broadcast")
 async def cb_a_broadcast(call: types.CallbackQuery):
     if not is_staff(call.from_user.id):
-        return await call.answer("❌ Not authorised!", show_alert=True)
-    await call.message.edit_text(
-        f"{E['rocket']} <b>Broadcast</b>\n\n"
-        f"Use command:\n"
-        f"<code>/broadcast Your message here</code>",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+        return await call.answer("Not authorised!", show_alert=True)
+    text, entities = build_animated_msg([
+        (E['rocket'], 'rocket'), (' Broadcast\n\n', None),
+        ('Use command:\n/broadcast Your message here', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
 @dp.callback_query(lambda c: c.data in ("a_block", "a_unblock"))
 async def cb_a_blockuser(call: types.CallbackQuery):
     if not is_staff(call.from_user.id):
-        return await call.answer("❌ Not authorised!", show_alert=True)
+        return await call.answer("Not authorised!", show_alert=True)
     action = "block" if call.data == "a_block" else "unblock"
-    await call.message.edit_text(
-        f"{E['skull']} <b>{action.capitalize()} User</b>\n\n"
-        f"Use command:\n<code>/{action} USER_ID</code>",
-        parse_mode="HTML", reply_markup=kb_back()
-    )
+    text, entities = build_animated_msg([
+        (E['skull'], 'skull'), (f' {action.capitalize()} User\n\n', None),
+        (f'Use command:\n/{action} USER_ID', None),
+    ])
+    await call.message.edit_text(text, entities=entities, reply_markup=kb_back())
     await call.answer()
 
 
@@ -555,55 +626,44 @@ async def handle_insta_link(msg: types.Message):
     db.upsert(msg.from_user.id, msg.from_user.username,
               msg.from_user.first_name, msg.from_user.last_name)
 
-    # Clean URL - remove query params
-    raw = msg.text.strip()
-    match = INSTA_RE.search(raw)
-    if not match:
-        return await msg.answer(f"{E['skull']} Invalid Instagram link!")
+    full_url = msg.text.strip().split('?')[0]
 
-    # Rebuild clean URL
-    full_url = raw.split('?')[0]
+    wait_text, wait_ent = build_animated_msg([
+        (E['bolt'], 'bolt'), (' Downloading... please wait ⏳', None),
+    ])
+    wait = await msg.answer(wait_text, entities=wait_ent)
 
-    wait = await msg.answer(
-        f"{E['bolt']} Downloading… please wait ⏳",
-        parse_mode="HTML"
-    )
-
-    # Run download in thread so bot doesn't freeze
     loop = asyncio.get_event_loop()
     info = await loop.run_in_executor(None, download_video, full_url)
 
     if not info:
-        await wait.edit_text(
-            f"{E['skull']} <b>Download failed!</b>\n\n"
-            f"Reasons:\n"
-            f"• Private account\n"
-            f"• Deleted post\n"
-            f"• Instagram rate limit\n\n"
-            f"Try again after a few seconds.",
-            parse_mode="HTML"
-        )
+        fail_text, fail_ent = build_animated_msg([
+            (E['skull'], 'skull'), (' Download failed!\n\n', None),
+            ('Reasons:\n• Private account\n• Deleted post\n• Instagram rate limit\n\n', None),
+            ('Try again after a few seconds.', None),
+        ])
+        await wait.edit_text(fail_text, entities=fail_ent)
         return
 
-    caption = (
-        f"{E['app_ig']} <b>{info['title'][:100]}</b>\n"
-        f"{E['star']} By: {info['uploader']}\n"
-        f"{E['rocket']} Downloaded via Premium Bot"
-    )
+    cap_text, cap_ent = build_animated_msg([
+        (E['app_ig'], 'app_ig'), (f" {info['title'][:80]}\n", None),
+        (E['star'], 'star'), (f" By: {info['uploader']}\n", None),
+        (E['rocket'], 'rocket'), (' Downloaded via Premium Bot', None),
+    ])
 
     try:
         with open(info['path'], 'rb') as vf:
             await msg.answer_video(
                 video=vf,
-                caption=caption,
+                caption=cap_text,
+                caption_entities=cap_ent,
                 duration=info['duration'],
                 supports_streaming=True,
-                parse_mode="HTML"
             )
         await wait.delete()
     except Exception as e:
         logger.error(f"send_video error: {e}")
-        await wait.edit_text(f"{E['skull']} Failed to send video: {e}")
+        await wait.edit_text(f"{E['skull']} Failed to send: {e}")
     finally:
         try:
             Path(info['path']).unlink(missing_ok=True)
@@ -613,23 +673,27 @@ async def handle_insta_link(msg: types.Message):
 
 # ==================== MAIN ====================
 async def main():
+    import shutil
     if not BOT_TOKEN:
-        print("❌ BOT_TOKEN missing in .env")
+        print("BOT_TOKEN missing in .env")
         return
     if OWNER_ID == 0:
-        print("❌ OWNER_ID missing in .env")
+        print("OWNER_ID missing in .env")
         return
+
+    ffmpeg = shutil.which('ffmpeg')
 
     try:
         me = await bot.get_me()
     except Exception as e:
-        print(f"❌ Cannot connect to Telegram: {e}")
+        print(f"Cannot connect to Telegram: {e}")
         return
 
-    print(f"✅ Bot started : @{me.username}")
-    print(f"👑 Owner ID   : {OWNER_ID}")
-    print(f"🍪 Cookies    : {'YES → ' + COOKIE_FILE if Path(COOKIE_FILE).exists() else 'NO (optional)'}")
-    print(f"🚀 Polling…\n")
+    print(f"Bot started : @{me.username}")
+    print(f"Owner ID    : {OWNER_ID}")
+    print(f"ffmpeg      : {'YES - best quality' if ffmpeg else 'NO - install with: apt install ffmpeg -y'}")
+    print(f"Cookies     : {'YES - ' + COOKIE_FILE if Path(COOKIE_FILE).exists() else 'NO (optional)'}")
+    print(f"Polling...\n")
 
     await dp.start_polling(bot)
 
@@ -638,4 +702,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\nBot stopped.")
+        print("Bot stopped.")
